@@ -14,7 +14,8 @@ class QNetworkReply;
 // 시세 기준 거래소
 enum class PriceSource
 {
-    Integrated, // 통합: KRX 장중에는 KRX, 그 밖에는 더 최근에 체결된 거래소 + 통합 시가/고가/저가/거래량
+    Integrated, // 통합: NXT 메인마켓 시간(KRX 정규장)에는 KRX, NXT 프리·애프터마켓과 그 뒤에는 NXT
+                //       + 통합 시가/고가/저가/거래량
     Krx,        // 한국거래소(KRX)만
     Nxt,        // 넥스트레이드(NXT) 우선 (NXT에서 거래되지 않는 종목은 KRX)
 };
@@ -35,8 +36,10 @@ struct VenuePrice
     double changeValue = 0.0; // 전일 대비 (절대값)
     double openValue = 0.0, highValue = 0.0, lowValue = 0.0;
     double volumeValue = 0.0;
-    QString session;        // NXT 세션: PRE_MARKET / REGULAR_MARKET / AFTER_MARKET
+    QString session;        // NXT: PRE_MARKET / REGULAR_MARKET / AFTER_MARKET
+                            // KRX: regularMarket / afterMarket(시간외 단일가) ...
     QString status;         // OPEN / CLOSE ...
+    QString detail;         // KRX 상세 상태: open / break(정규장 끝, 시간외 전) / close ...
     QDateTime tradedAt;
 };
 

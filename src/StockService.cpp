@@ -106,8 +106,9 @@ VenuePrice parseVenue(const QJsonObject &o, bool isNxt)
     v.tradeValue = str(o, "accumulatedTradingValue");
     v.volumeValue = num(o, "accumulatedTradingVolumeRaw", "accumulatedTradingVolume");
     v.status = str(o, isNxt ? "overMarketStatus" : "marketStatus");
-    if (isNxt)
-        v.session = str(o, "tradingSessionType");
+    v.session = str(o, isNxt ? "tradingSessionType" : "marketSessionType");
+    if (!isNxt)
+        v.detail = str(o, "marketStatusDetailType");
     v.tradedAt = parseTime(str(o, "localTradedAt"));
     return v;
 }
@@ -125,9 +126,16 @@ bool useNxtPrice(const Quote &q, PriceSource source)
     case PriceSource::Integrated:
         break;
     }
-    // KRX 장중에는 KRX, 장 밖(NXT 프리·애프터마켓 등)에는 더 최근에 체결된 쪽
     if (!q.krx.valid)
         return true;
+    // NXT 프리마켓·애프터마켓(장 마감 뒤 다음 날 아침까지 포함)에는 NXT, 메인마켓 시간에는 KRX.
+    // KRX는 15:30 정규장이 끝난 뒤에도 시간외 거래 때문에 marketStatus가 OPEN으로 오므로
+    // KRX 상태 대신 NXT 세션으로 나눈다.
+    if (q.nxt.session == QLatin1String("PRE_MARKET") || q.nxt.session == QLatin1String("AFTER_MARKET"))
+        return true;
+    if (q.nxt.session == QLatin1String("REGULAR_MARKET"))
+        return false;
+    // 세션 정보가 없으면: KRX 장중이면 KRX, 아니면 더 최근에 체결된 쪽
     if (q.krx.status == QLatin1String("OPEN"))
         return false;
     return q.nxt.tradedAt.isValid() && q.krx.tradedAt.isValid() && q.nxt.tradedAt > q.krx.tradedAt;
@@ -372,8 +380,20 @@ QString StockService::marketStatusText(const QString &status)
 
 QString StockService::venueStatusText(const VenuePrice &v, bool isNxt)
 {
-    if (!isNxt)
+    if (!isNxt) {
+        // KRX는 정규장(09:00~15:30)이 끝나도 시간외 거래 때문에 OPEN으로 온다
+        if (v.status == QLatin1String("OPEN")) {
+            if (v.session == QLatin1String("afterMarket"))
+                return tr("시간외 단일가");
+            if (v.session == QLatin1String("preMarket"))
+                return tr("장전 시간외");
+            if (v.detail == QLatin1String("break")) {
+                const int hourKst = QDateTime::currentDateTimeUtc().addSecs(9 * 3600).time().hour();
+                return hourKst < 12 ? tr("장전") : tr("장마감");
+            }
+        }
         return marketStatusText(v.status);
+    }
 
     QString session;
     if (v.session == QLatin1String("PRE_MARKET"))
@@ -398,6 +418,8 @@ QString StockService::statusText(const Quote &q)
 {
     if (q.source == QLatin1String("NXT"))
         return QStringLiteral("NXT ") + venueStatusText(q.nxt, true);
+    if (q.krx.valid)
+        return venueStatusText(q.krx, false);
     return marketStatusText(q.marketStatus);
 }
 

@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.21)
 # macOS: 실행할 수 있는 가장 낮은 버전 (Qt 6.7 기준 macOS 12). project()보다 먼저 정해야 한다.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "최소 macOS 버전")
 
-project(StockInfo VERSION 1.7.0 LANGUAGES CXX)
+project(StockInfo VERSION 1.7.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
