@@ -75,6 +75,13 @@ void AppSettings::load()
         skin = QStringLiteral("Light");
     else
         skin = QStringLiteral("Dark");
+    priceSource = s.value(QStringLiteral("PriceSource"), QStringLiteral("Integrated")).toString().trimmed();
+    if (priceSource.compare(QLatin1String("KRX"), Qt::CaseInsensitive) == 0)
+        priceSource = QStringLiteral("KRX");
+    else if (priceSource.compare(QLatin1String("NXT"), Qt::CaseInsensitive) == 0)
+        priceSource = QStringLiteral("NXT");
+    else
+        priceSource = QStringLiteral("Integrated");
     s.endGroup();
 
     s.beginGroup(QStringLiteral("Window"));
@@ -119,6 +126,7 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("ListFontSize"), listFontSize);
     s.setValue(QStringLiteral("AlwaysOnTop"), alwaysOnTop);
     s.setValue(QStringLiteral("Skin"), skin);
+    s.setValue(QStringLiteral("PriceSource"), priceSource);
     s.setValue(QStringLiteral("TrayIcon"), showTrayIcon);
     s.setValue(QStringLiteral("CloseToTray"), closeToTray);
     s.setValue(QStringLiteral("MinimizeToTray"), minimizeToTray);

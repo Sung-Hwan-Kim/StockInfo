@@ -23,6 +23,9 @@ class AppController : public QObject
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY darkModeChanged)
     Q_PROPERTY(int refreshSeconds READ refreshSeconds WRITE setRefreshSeconds NOTIFY refreshSecondsChanged)
+    // 시세 기준: 0 통합 / 1 KRX / 2 NXT
+    Q_PROPERTY(int priceSourceIndex READ priceSourceIndex WRITE setPriceSourceIndex NOTIFY priceSourceChanged)
+    Q_PROPERTY(QStringList priceSourceNames READ priceSourceNames CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusChanged)
     Q_PROPERTY(QVariantList stocks READ stocks NOTIFY stocksChanged)
@@ -51,6 +54,10 @@ public:
 
     int refreshSeconds() const { return m_settings.refreshSeconds; }
     void setRefreshSeconds(int sec);
+
+    int priceSourceIndex() const;
+    void setPriceSourceIndex(int index);
+    QStringList priceSourceNames() const;
 
     bool busy() const { return m_busy; }
     QString statusText() const;
@@ -83,6 +90,7 @@ signals:
     void quotesChanged();
     void darkModeChanged();
     void refreshSecondsChanged();
+    void priceSourceChanged();
     void busyChanged();
     void statusChanged();
     void stocksChanged();

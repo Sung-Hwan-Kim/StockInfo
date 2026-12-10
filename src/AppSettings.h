@@ -24,6 +24,8 @@ public:
     bool alwaysOnTop = false;
     // 스킨: "Dark"(기본) / "Light"
     QString skin = QStringLiteral("Dark");
+    // 종목 시세 기준 거래소: "Integrated"(통합, 기본) / "KRX" / "NXT"
+    QString priceSource = QStringLiteral("Integrated");
 
     // 트레이
     bool showTrayIcon = true;     // 알림 영역(트레이)에 아이콘 표시

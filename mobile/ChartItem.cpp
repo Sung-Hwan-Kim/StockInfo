@@ -168,12 +168,14 @@ void ChartItem::onChartFailed(const QString &symbol, const QString &timeframe, c
 void ChartItem::onQuotes(const QList<Quote> &quotes)
 {
     for (const Quote &q : quotes) {
-        if (q.code != m_symbol || !q.hasHighLow || q.priceValue <= 0)
+        if (q.code != m_symbol || !hasLiveCandle(q))
             continue;
-        const QDate today = q.tradedAt.isValid() ? q.tradedAt.date() : QDate::currentDate();
+        // 일봉은 KRX 기준이라 오늘 봉도 KRX 값으로
+        const VenuePrice &k = q.krx;
+        const QDate today = k.tradedAt.isValid() ? k.tradedAt.date() : QDate::currentDate();
         // 지수 차트 거래량은 천 주 단위, 실시간 시세는 주 단위
-        const double volume = m_isIndex ? q.volumeValue / 1000.0 : q.volumeValue;
-        if (m_canvas.applyLive(today, q.openValue, q.highValue, q.lowValue, q.priceValue, volume))
+        const double volume = m_isIndex ? k.volumeValue / 1000.0 : k.volumeValue;
+        if (m_canvas.applyLive(today, k.openValue, k.highValue, k.lowValue, k.priceValue, volume))
             update();
     }
 }

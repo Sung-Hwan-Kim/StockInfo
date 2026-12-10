@@ -21,6 +21,7 @@ ItemDelegate {
     required property string low
     required property string lowRateText
     required property int lowDir
+    required property string sourceTag
 
     property real priceWidth: 96
     property real hlWidth: 128
@@ -50,7 +51,8 @@ ItemDelegate {
                 Layout.fillWidth: true
             }
             Label {
-                text: row.code
+                // 현재가가 NXT 시세면 "005930 · NXT"
+                text: row.sourceTag ? row.code + " · " + row.sourceTag : row.code
                 color: App.colors.dim
                 font.pixelSize: 11
             }

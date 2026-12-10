@@ -83,6 +83,7 @@ QVariant QuoteListModel::data(const QModelIndex &index, int role) const
     case LowDirRole: return q.lowDirection;
     case VolumeRole: return q.volume;
     case TradeValueRole: return q.tradeValue;
+    case SourceTagRole: return r.hasQuote && q.source == QLatin1String("NXT") ? QStringLiteral("NXT") : QString();
     }
     return {};
 }
@@ -107,5 +108,6 @@ QHash<int, QByteArray> QuoteListModel::roleNames() const
         {LowDirRole, "lowDir"},
         {VolumeRole, "volume"},
         {TradeValueRole, "tradeValue"},
+        {SourceTagRole, "sourceTag"},
     };
 }

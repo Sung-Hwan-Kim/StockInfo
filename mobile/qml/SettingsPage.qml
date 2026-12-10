@@ -37,6 +37,23 @@ Page {
             }
             RowLayout {
                 Layout.fillWidth: true
+                Label { text: "시세 기준"; color: App.colors.text; Layout.fillWidth: true }
+                ComboBox {
+                    model: App.priceSourceNames
+                    currentIndex: App.priceSourceIndex
+                    implicitContentWidthPolicy: ComboBox.WidestText
+                    onActivated: (index) => App.priceSourceIndex = index
+                }
+            }
+            Label {
+                text: "통합: KRX 장중에는 KRX, 장이 끝난 뒤에는 NXT 프리·애프터마켓 현재가 (거래량은 두 거래소 합산)"
+                color: App.colors.dim
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
                 Label { text: "다크 모드"; color: App.colors.text; Layout.fillWidth: true }
                 Switch {
                     checked: App.darkMode

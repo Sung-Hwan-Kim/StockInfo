@@ -29,6 +29,7 @@ public:
         LowDirRole,
         VolumeRole,
         TradeValueRole,
+        SourceTagRole,  // 현재가가 NXT 시세면 "NXT", 아니면 빈 문자열
     };
 
     explicit QuoteListModel(QObject *parent = nullptr);

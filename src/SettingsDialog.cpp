@@ -1,6 +1,7 @@
 #include "SettingsDialog.h"
 
 #include "Skin.h"
+#include "StockService.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -54,6 +55,16 @@ SettingsDialog::SettingsDialog(const AppSettings &settings, StockService *servic
     m_refresh->setValue(settings.refreshSeconds);
     m_refresh->setToolTip(tr("시세를 다시 불러오는 간격 (1 ~ 3600초)"));
     form->addRow(tr("갱신 시간:"), m_refresh);
+
+    m_priceSource = new QComboBox(general);
+    for (PriceSource src : {PriceSource::Integrated, PriceSource::Krx, PriceSource::Nxt})
+        m_priceSource->addItem(StockService::priceSourceDisplayName(src), StockService::priceSourceToString(src));
+    m_priceSource->setCurrentIndex(qMax(0, m_priceSource->findData(settings.priceSource)));
+    m_priceSource->setToolTip(tr("통합: KRX 장중에는 KRX 현재가, 장이 끝난 뒤에는 NXT 프리·애프터마켓 현재가\n"
+                                 "(시가·고가·저가·거래량은 두 거래소를 합친 값)\n"
+                                 "KRX: 한국거래소 시세만\n"
+                                 "NXT: 넥스트레이드 시세 (NXT에서 거래되지 않는 종목은 KRX)"));
+    form->addRow(tr("시세 기준:"), m_priceSource);
 
     m_fontSize = new QSpinBox(general);
     m_fontSize->setRange(8, 32);
@@ -326,6 +337,7 @@ void SettingsDialog::applyTo(AppSettings &settings) const
     settings.listFontSize = m_fontSize->value();
     settings.alwaysOnTop = m_onTop->isChecked();
     settings.skin = m_skin->currentData().toString();
+    settings.priceSource = m_priceSource->currentData().toString();
     settings.showTrayIcon = m_trayIcon->isChecked();
     settings.closeToTray = m_closeToTray->isChecked();
     settings.minimizeToTray = m_minimizeToTray->isChecked();

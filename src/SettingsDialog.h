@@ -49,6 +49,7 @@ private:
     QSpinBox *m_fontSize;
     QCheckBox *m_onTop;
     QComboBox *m_skin;
+    QComboBox *m_priceSource;
     QCheckBox *m_trayIcon;
     QCheckBox *m_closeToTray;
     QCheckBox *m_minimizeToTray;

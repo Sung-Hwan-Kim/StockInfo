@@ -11,6 +11,35 @@
 class QNetworkAccessManager;
 class QNetworkReply;
 
+// 시세 기준 거래소
+enum class PriceSource
+{
+    Integrated, // 통합: KRX 장중에는 KRX, 그 밖에는 더 최근에 체결된 거래소 + 통합 시가/고가/저가/거래량
+    Krx,        // 한국거래소(KRX)만
+    Nxt,        // 넥스트레이드(NXT) 우선 (NXT에서 거래되지 않는 종목은 KRX)
+};
+
+// 거래소 한 곳의 시세 (KRX 또는 NXT)
+struct VenuePrice
+{
+    bool valid = false;
+    QString price;          // 현재가 (표시용, 콤마 포함)
+    QString change;         // 전일 대비 (절대값, 표시용)
+    double rate = 0.0;      // 등락률 (%, 부호 포함)
+    int direction = 0;      // 1 상승, -1 하락, 0 보합
+    bool limit = false;     // 상한가/하한가
+    QString open, high, low;
+    QString volume;         // 누적 거래량 (표시용)
+    QString tradeValue;     // 누적 거래대금 (표시용)
+    double priceValue = 0.0;
+    double changeValue = 0.0; // 전일 대비 (절대값)
+    double openValue = 0.0, highValue = 0.0, lowValue = 0.0;
+    double volumeValue = 0.0;
+    QString session;        // NXT 세션: PRE_MARKET / REGULAR_MARKET / AFTER_MARKET
+    QString status;         // OPEN / CLOSE ...
+    QDateTime tradedAt;
+};
+
 // 시세 한 건 (지수 또는 종목)
 struct Quote
 {
@@ -45,7 +74,19 @@ struct Quote
     double openValue = 0.0;
     double volumeValue = 0.0;
     double marketCap = 0.0;   // 시가총액 (원), 종목만
+
+    // 거래소별 시세. 위의 현재가/대비/등락률/체결 시각은 source 거래소의 값
+    QString source = QStringLiteral("KRX"); // "KRX" / "NXT"
+    bool integrated = false;  // 시가/고가/저가/거래량/거래대금이 KRX+NXT 통합 값인지
+    VenuePrice krx;
+    VenuePrice nxt;           // NXT에서 거래되는 종목만 valid
 };
+
+// 차트 오늘 봉에 쓸 시세가 있는지. 네이버 일봉/주봉/월봉은 KRX 기준이라 오늘 봉도 KRX 값(q.krx)으로 맞춘다
+inline bool hasLiveCandle(const Quote &q)
+{
+    return q.krx.valid && q.krx.priceValue > 0 && q.krx.highValue > 0 && q.krx.lowValue > 0;
+}
 
 // 검색 결과 한 건
 struct SearchItem
@@ -74,7 +115,20 @@ public:
     // 진행 중인 시세 요청 수
     int pendingQuoteRequests() const { return m_pendingQuotes; }
 
+    // 종목 시세 기준 거래소 (다음 조회부터 적용)
+    void setPriceSource(PriceSource source) { m_priceSource = source; }
+    PriceSource priceSource() const { return m_priceSource; }
+
     static QString marketStatusText(const QString &status);
+    // 종목 시세 상태 ("장중", "NXT 애프터마켓" ...)
+    static QString statusText(const Quote &q);
+    // 거래소 한 곳의 상태 ("장마감", "애프터마켓" ...)
+    static QString venueStatusText(const VenuePrice &v, bool isNxt);
+
+    // 설정 문자열 <-> 시세 기준
+    static PriceSource priceSourceFromString(const QString &s);
+    static QString priceSourceToString(PriceSource source);
+    static QString priceSourceDisplayName(PriceSource source);
 
 signals:
     void indexesUpdated(const QList<Quote> &quotes);
@@ -90,8 +144,9 @@ signals:
 private:
     QNetworkReply *get(const QString &url);
     void handleQuoteReply(QNetworkReply *reply, bool isIndex);
-    static QList<Quote> parseQuotes(const QByteArray &json);
+    static QList<Quote> parseQuotes(const QByteArray &json, PriceSource source);
 
     QNetworkAccessManager *m_nam = nullptr;
     int m_pendingQuotes = 0;
+    PriceSource m_priceSource = PriceSource::Integrated;
 };

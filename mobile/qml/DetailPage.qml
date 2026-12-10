@@ -99,6 +99,7 @@ Page {
 
                 // 시세 요약
                 GridLayout {
+                    id: statsGrid
                     Layout.fillWidth: true
                     columns: (!page.side && page.width >= 640) ? 4 : 2
                     columnSpacing: 14
@@ -118,8 +119,8 @@ Page {
                         Layout.fillWidth: true
                     }
                     StatItem { label: "전일 종가"; value: page.q.prevClose || "-"; Layout.fillWidth: true }
-                    StatItem { label: "거래량"; value: page.q.volume || "-"; Layout.fillWidth: true }
-                    StatItem { label: "거래대금"; value: page.q.tradeValue || "-"; Layout.fillWidth: true }
+                    StatItem { label: page.q.volumeLabel || "거래량"; value: page.q.volume || "-"; Layout.fillWidth: true }
+                    StatItem { label: page.q.tradeValueLabel || "거래대금"; value: page.q.tradeValue || "-"; Layout.fillWidth: true }
                     StatItem {
                         visible: !page.isIndex
                         label: "시가총액"
@@ -131,6 +132,36 @@ Page {
                         value: chart.stats.high ? chart.stats.high + " / " + chart.stats.low : "불러오는 중…"
                         Layout.fillWidth: true
                         Layout.columnSpan: page.isIndex ? 2 : 1
+                    }
+
+                    // NXT에서도 거래되는 종목: 거래소별 현재가/거래량
+                    StatItem {
+                        visible: page.q.hasNxt === true
+                        label: "KRX"
+                        value: page.q.krxText || "-"
+                        Layout.columnSpan: statsGrid.columns > 2 ? 1 : 2  // 좁은 화면에서는 한 줄 전체
+                        valueColor: page.colorOf(page.q.krxDir || 0)
+                        Layout.fillWidth: true
+                    }
+                    StatItem {
+                        visible: page.q.hasNxt === true
+                        label: "NXT"
+                        value: page.q.nxtText || "-"
+                        Layout.columnSpan: statsGrid.columns > 2 ? 1 : 2  // 좁은 화면에서는 한 줄 전체
+                        valueColor: page.colorOf(page.q.nxtDir || 0)
+                        Layout.fillWidth: true
+                    }
+                    StatItem {
+                        visible: page.q.hasNxt === true
+                        label: "KRX 거래량"
+                        value: page.q.krxVolume || "-"
+                        Layout.fillWidth: true
+                    }
+                    StatItem {
+                        visible: page.q.hasNxt === true
+                        label: "NXT 거래량"
+                        value: page.q.nxtVolume || "-"
+                        Layout.fillWidth: true
                     }
                 }
 

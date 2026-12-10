@@ -70,6 +70,7 @@ AppController::AppController(QObject *parent)
     , m_service(new StockService(this))
 {
     m_settings.load();
+    m_service->setPriceSource(StockService::priceSourceFromString(m_settings.priceSource));
     loadChartPrefs();
     rebuildModels();
 
@@ -222,8 +223,31 @@ QVariantMap AppController::quote(const QString &code) const
     m[QStringLiteral("prevClose")] = q.prevClose > 0 ? krLocale().toString(q.prevClose, 'f', decimals) : QStringLiteral("-");
     m[QStringLiteral("volume")] = (q.volume.isEmpty() || q.volume == QLatin1String("-")) ? QStringLiteral("-") : q.volume;
     m[QStringLiteral("tradeValue")] = (q.tradeValue.isEmpty() || q.tradeValue == QLatin1String("-")) ? QStringLiteral("-") : q.tradeValue;
+    m[QStringLiteral("volumeLabel")] = q.integrated ? QStringLiteral("통합 거래량") : QStringLiteral("거래량");
+    m[QStringLiteral("tradeValueLabel")] = q.integrated ? QStringLiteral("통합 거래대금") : QStringLiteral("거래대금");
     m[QStringLiteral("marketCap")] = fmtWon(q.marketCap);
-    QString status = StockService::marketStatusText(q.marketStatus);
+
+    // NXT에서도 거래되는 종목: 거래소별 현재가/거래량
+    m[QStringLiteral("source")] = q.source;
+    m[QStringLiteral("hasNxt")] = !isIndex && q.nxt.valid;
+    if (!isIndex && q.nxt.valid) {
+        auto venue = [&m](const QString &key, const VenuePrice &v, bool isNxt) {
+            QString text = QStringLiteral("-");
+            if (v.valid) {
+                text = v.price + QStringLiteral(" (") + signedPercent(v.rate) + QLatin1Char(')');
+                const QString st = StockService::venueStatusText(v, isNxt);
+                if (!st.isEmpty())
+                    text += QStringLiteral(" · ") + st;
+            }
+            m[key + QStringLiteral("Text")] = text;
+            m[key + QStringLiteral("Dir")] = v.valid ? v.direction : 0;
+            m[key + QStringLiteral("Volume")] = v.valid && !v.volume.isEmpty() ? v.volume : QStringLiteral("-");
+        };
+        venue(QStringLiteral("krx"), q.krx, false);
+        venue(QStringLiteral("nxt"), q.nxt, true);
+    }
+
+    QString status = isIndex ? StockService::marketStatusText(q.marketStatus) : StockService::statusText(q);
     if (q.tradedAt.isValid())
         status += QStringLiteral(" · ") + q.tradedAt.toString(QStringLiteral("MM/dd HH:mm:ss"));
     m[QStringLiteral("status")] = status;
@@ -301,6 +325,38 @@ QVariantMap AppController::colors() const
     m[QStringLiteral("accent")] = pal.color(QPalette::Highlight);
     m[QStringLiteral("link")] = pal.color(QPalette::Link);
     return m;
+}
+
+namespace {
+const PriceSource kPriceSources[] = {PriceSource::Integrated, PriceSource::Krx, PriceSource::Nxt};
+}
+
+int AppController::priceSourceIndex() const
+{
+    const PriceSource cur = StockService::priceSourceFromString(m_settings.priceSource);
+    for (int i = 0; i < 3; ++i)
+        if (kPriceSources[i] == cur)
+            return i;
+    return 0;
+}
+
+void AppController::setPriceSourceIndex(int index)
+{
+    if (index < 0 || index >= 3 || index == priceSourceIndex())
+        return;
+    m_settings.priceSource = StockService::priceSourceToString(kPriceSources[index]);
+    m_settings.save();
+    m_service->setPriceSource(kPriceSources[index]);
+    emit priceSourceChanged();
+    refresh();
+}
+
+QStringList AppController::priceSourceNames() const
+{
+    QStringList names;
+    for (PriceSource src : kPriceSources)
+        names << StockService::priceSourceDisplayName(src);
+    return names;
 }
 
 void AppController::setRefreshSeconds(int sec)

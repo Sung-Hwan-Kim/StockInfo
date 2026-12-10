@@ -328,6 +328,7 @@ void MainWindow::applyRuntimeSettings()
 
     m_tray->setVisible(m_settings.showTrayIcon && QSystemTrayIcon::isSystemTrayAvailable());
 
+    m_service->setPriceSource(StockService::priceSourceFromString(m_settings.priceSource));
     m_refreshTimer.setInterval(m_settings.refreshSeconds * 1000);
     refreshNow();
     m_countdownTimer.start();

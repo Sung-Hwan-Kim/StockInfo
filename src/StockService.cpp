@@ -58,6 +58,81 @@ QString stripSign(QString s)
     return s;
 }
 
+QDateTime parseTime(const QString &s)
+{
+    QDateTime t = QDateTime::fromString(s, Qt::ISODateWithMs);
+    if (!t.isValid())
+        t = QDateTime::fromString(s, Qt::ISODate);
+    return t;
+}
+
+// 거래소 한 곳의 시세 읽기.
+// KRX는 종목 객체 그대로, NXT는 그 안의 overMarketPriceInfo 객체 (현재가 키가 overPrice)
+VenuePrice parseVenue(const QJsonObject &o, bool isNxt)
+{
+    VenuePrice v;
+    const char *priceKey = isNxt ? "overPrice" : "closePrice";
+    v.price = str(o, priceKey);
+    v.priceValue = num(o, isNxt ? "overPriceRaw" : "closePriceRaw", priceKey);
+    // NXT는 체결이 없으면 "0" 또는 빈 값이 올 수 있다
+    v.valid = isNxt ? v.priceValue > 0 : !v.price.isEmpty();
+    if (!v.valid)
+        return v;
+
+    v.change = stripSign(str(o, "compareToPreviousClosePrice"));
+    v.changeValue = qAbs(num(o, "compareToPreviousClosePriceRaw", "compareToPreviousClosePrice"));
+
+    // 등락 구분 코드: 1 상한, 2 상승, 3 보합, 4 하한, 5 하락
+    const QString dirCode = o.value(QLatin1String("compareToPreviousPrice")).toObject()
+                                .value(QLatin1String("code")).toString();
+    if (dirCode == QLatin1String("1") || dirCode == QLatin1String("2"))
+        v.direction = 1;
+    else if (dirCode == QLatin1String("4") || dirCode == QLatin1String("5"))
+        v.direction = -1;
+    v.limit = (dirCode == QLatin1String("1") || dirCode == QLatin1String("4"));
+
+    QString rateStr = str(o, "fluctuationsRatioRaw");
+    if (rateStr.isEmpty())
+        rateStr = str(o, "fluctuationsRatio");
+    v.rate = v.direction * qAbs(stripSign(rateStr).remove(QLatin1Char(',')).toDouble());
+
+    v.open = str(o, "openPrice");
+    v.high = str(o, "highPrice");
+    v.low = str(o, "lowPrice");
+    v.openValue = num(o, "openPriceRaw", "openPrice");
+    v.highValue = num(o, "highPriceRaw", "highPrice");
+    v.lowValue = num(o, "lowPriceRaw", "lowPrice");
+    v.volume = str(o, "accumulatedTradingVolume");
+    v.tradeValue = str(o, "accumulatedTradingValue");
+    v.volumeValue = num(o, "accumulatedTradingVolumeRaw", "accumulatedTradingVolume");
+    v.status = str(o, isNxt ? "overMarketStatus" : "marketStatus");
+    if (isNxt)
+        v.session = str(o, "tradingSessionType");
+    v.tradedAt = parseTime(str(o, "localTradedAt"));
+    return v;
+}
+
+// 위에 보여줄 거래소로 NXT를 쓸지
+bool useNxtPrice(const Quote &q, PriceSource source)
+{
+    if (!q.nxt.valid)
+        return false;
+    switch (source) {
+    case PriceSource::Krx:
+        return false;
+    case PriceSource::Nxt:
+        return true;
+    case PriceSource::Integrated:
+        break;
+    }
+    // KRX 장중에는 KRX, 장 밖(NXT 프리·애프터마켓 등)에는 더 최근에 체결된 쪽
+    if (!q.krx.valid)
+        return true;
+    if (q.krx.status == QLatin1String("OPEN"))
+        return false;
+    return q.nxt.tradedAt.isValid() && q.krx.tradedAt.isValid() && q.nxt.tradedAt > q.krx.tradedAt;
+}
+
 } // namespace
 
 StockService::StockService(QObject *parent)
@@ -104,7 +179,7 @@ void StockService::handleQuoteReply(QNetworkReply *reply, bool isIndex)
                                  : tr("종목 조회 실패: %1").arg(reply->errorString()),
                          isIndex);
     } else {
-        const QList<Quote> quotes = parseQuotes(reply->readAll());
+        const QList<Quote> quotes = parseQuotes(reply->readAll(), m_priceSource);
         if (isIndex)
             emit indexesUpdated(quotes);
         else
@@ -115,7 +190,7 @@ void StockService::handleQuoteReply(QNetworkReply *reply, bool isIndex)
         emit allQuotesFinished();
 }
 
-QList<Quote> StockService::parseQuotes(const QByteArray &json)
+QList<Quote> StockService::parseQuotes(const QByteArray &json, PriceSource source)
 {
     QList<Quote> out;
     const QJsonDocument doc = QJsonDocument::fromJson(json);
@@ -126,45 +201,54 @@ QList<Quote> StockService::parseQuotes(const QByteArray &json)
         q.code = str(o, "itemCode");
         q.name = str(o, "stockName");
         q.exchange = o.value(QLatin1String("stockExchangeType")).toObject().value(QLatin1String("code")).toString();
-        q.price = str(o, "closePrice");
-        q.change = stripSign(str(o, "compareToPreviousClosePrice"));
-        q.open = str(o, "openPrice");
-        q.high = str(o, "highPrice");
-        q.low = str(o, "lowPrice");
-        q.volume = str(o, "accumulatedTradingVolume");
-        q.tradeValue = str(o, "accumulatedTradingValue");
         q.marketStatus = str(o, "marketStatus");
-        q.tradedAt = QDateTime::fromString(str(o, "localTradedAt"), Qt::ISODateWithMs);
-        if (!q.tradedAt.isValid())
-            q.tradedAt = QDateTime::fromString(str(o, "localTradedAt"), Qt::ISODate);
+        q.marketCap = num(o, "marketValueFullRaw", "marketValueFull");
 
-        // 등락 구분 코드: 1 상한, 2 상승, 3 보합, 4 하한, 5 하락
-        const QString dirCode = o.value(QLatin1String("compareToPreviousPrice")).toObject()
-                                    .value(QLatin1String("code")).toString();
-        if (dirCode == QLatin1String("1") || dirCode == QLatin1String("2"))
-            q.direction = 1;
-        else if (dirCode == QLatin1String("4") || dirCode == QLatin1String("5"))
-            q.direction = -1;
-        else
-            q.direction = 0;
-        q.limit = (dirCode == QLatin1String("1") || dirCode == QLatin1String("4"));
+        // 거래소별 시세 (NXT에서 거래되는 종목만 overMarketPriceInfo가 온다)
+        q.krx = parseVenue(o, false);
+        const QJsonObject over = o.value(QLatin1String("overMarketPriceInfo")).toObject();
+        if (!over.isEmpty())
+            q.nxt = parseVenue(over, true);
 
-        QString rateStr = str(o, "fluctuationsRatioRaw");
-        if (rateStr.isEmpty())
-            rateStr = str(o, "fluctuationsRatio");
-        const double absRate = qAbs(stripSign(rateStr).remove(QLatin1Char(',')).toDouble());
-        q.rate = q.direction * absRate;
+        // 현재가/대비/등락률/체결 시각: 기준 거래소
+        const bool nxt = useNxtPrice(q, source);
+        const VenuePrice &p = nxt ? q.nxt : q.krx;
+        q.source = nxt ? QStringLiteral("NXT") : QStringLiteral("KRX");
+        q.price = p.price;
+        q.change = p.change;
+        q.rate = p.rate;
+        q.direction = p.direction;
+        q.limit = p.limit;
+        q.priceValue = p.priceValue;
+        q.tradedAt = p.tradedAt;
+
+        // 시가/고가/저가/거래량/거래대금: 통합이면 KRX+NXT 합산 값, 아니면 기준 거래소 값
+        const QJsonObject integ = o.value(QLatin1String("integratedPriceInfo")).toObject();
+        if (source == PriceSource::Integrated && !integ.isEmpty()) {
+            q.integrated = true;
+            q.open = str(integ, "openPrice");
+            q.high = str(integ, "highPrice");
+            q.low = str(integ, "lowPrice");
+            q.volume = str(integ, "accumulatedTradingVolume");
+            q.tradeValue = str(integ, "accumulatedTradingValue");
+            q.openValue = num(integ, "openPriceRaw", "openPrice");
+            q.highValue = num(integ, "highPriceRaw", "highPrice");
+            q.lowValue = num(integ, "lowPriceRaw", "lowPrice");
+            q.volumeValue = num(integ, "accumulatedTradingVolumeRaw", "accumulatedTradingVolume");
+        } else {
+            q.open = p.open;
+            q.high = p.high;
+            q.low = p.low;
+            q.volume = p.volume;
+            q.tradeValue = p.tradeValue;
+            q.openValue = p.openValue;
+            q.highValue = p.highValue;
+            q.lowValue = p.lowValue;
+            q.volumeValue = p.volumeValue;
+        }
 
         // 전일 종가 대비 고가/저가 등락률
-        const double price = num(o, "closePriceRaw", "closePrice");
-        const double change = qAbs(num(o, "compareToPreviousClosePriceRaw", "compareToPreviousClosePrice"));
-        q.prevClose = price - q.direction * change;
-        q.highValue = num(o, "highPriceRaw", "highPrice");
-        q.lowValue = num(o, "lowPriceRaw", "lowPrice");
-        q.priceValue = price;
-        q.openValue = num(o, "openPriceRaw", "openPrice");
-        q.volumeValue = num(o, "accumulatedTradingVolumeRaw", "accumulatedTradingVolume");
-        q.marketCap = num(o, "marketValueFullRaw", "marketValueFull");
+        q.prevClose = p.priceValue - p.direction * p.changeValue;
         q.hasHighLow = q.prevClose > 0 && q.highValue > 0 && q.lowValue > 0;
         if (q.hasHighLow) {
             q.highRate = (q.highValue - q.prevClose) / q.prevClose * 100.0;
@@ -284,4 +368,64 @@ QString StockService::marketStatusText(const QString &status)
     if (status.isEmpty())
         return {};
     return status;
+}
+
+QString StockService::venueStatusText(const VenuePrice &v, bool isNxt)
+{
+    if (!isNxt)
+        return marketStatusText(v.status);
+
+    QString session;
+    if (v.session == QLatin1String("PRE_MARKET"))
+        session = tr("프리마켓");
+    else if (v.session == QLatin1String("REGULAR_MARKET"))
+        session = tr("메인마켓");
+    else if (v.session == QLatin1String("AFTER_MARKET"))
+        session = tr("애프터마켓");
+
+    if (v.status == QLatin1String("OPEN"))
+        return session.isEmpty() ? tr("장중") : session;
+    if (v.status == QLatin1String("CLOSE"))
+        return session.isEmpty() ? tr("장마감") : session + tr(" 마감");
+    if (v.status == QLatin1String("PREOPEN") || v.status == QLatin1String("PRE_OPEN"))
+        return session.isEmpty() ? tr("장전") : session + tr(" 전");
+    if (session.isEmpty())
+        return v.status;
+    return v.status.isEmpty() ? session : session + QLatin1Char(' ') + v.status;
+}
+
+QString StockService::statusText(const Quote &q)
+{
+    if (q.source == QLatin1String("NXT"))
+        return QStringLiteral("NXT ") + venueStatusText(q.nxt, true);
+    return marketStatusText(q.marketStatus);
+}
+
+PriceSource StockService::priceSourceFromString(const QString &s)
+{
+    if (s.compare(QLatin1String("KRX"), Qt::CaseInsensitive) == 0)
+        return PriceSource::Krx;
+    if (s.compare(QLatin1String("NXT"), Qt::CaseInsensitive) == 0)
+        return PriceSource::Nxt;
+    return PriceSource::Integrated;
+}
+
+QString StockService::priceSourceToString(PriceSource source)
+{
+    switch (source) {
+    case PriceSource::Krx: return QStringLiteral("KRX");
+    case PriceSource::Nxt: return QStringLiteral("NXT");
+    case PriceSource::Integrated: break;
+    }
+    return QStringLiteral("Integrated");
+}
+
+QString StockService::priceSourceDisplayName(PriceSource source)
+{
+    switch (source) {
+    case PriceSource::Krx: return tr("KRX (한국거래소)");
+    case PriceSource::Nxt: return tr("NXT (넥스트레이드)");
+    case PriceSource::Integrated: break;
+    }
+    return tr("통합 (KRX + NXT)");
 }

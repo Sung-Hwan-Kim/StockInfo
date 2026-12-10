@@ -14,7 +14,7 @@ RowLayout {
         text: item.label
         color: App.colors.dim
         font.pixelSize: 12
-        Layout.preferredWidth: 52
+        Layout.preferredWidth: Math.max(52, implicitWidth)
     }
     Label {
         text: item.value

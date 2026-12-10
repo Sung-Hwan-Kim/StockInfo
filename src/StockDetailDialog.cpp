@@ -215,7 +215,10 @@ StockDetailDialog::StockDetailDialog(StockService *service, const QString &code,
     if (m_isIndex)
         m_chart->setVolumeLabel(tr("거래량(천주)")); // 지수 차트 거래량은 천 주 단위
 
-    auto *hint = new QLabel(tr("마우스 휠: 확대/축소 · 끌기: 이동 · 더블클릭: 처음 보기"), this);
+    QString hintText = tr("마우스 휠: 확대/축소 · 끌기: 이동 · 더블클릭: 처음 보기");
+    if (!m_isIndex)
+        hintText += tr(" · 차트는 KRX 시세 기준"); // 네이버 일봉에는 NXT 거래가 없다
+    auto *hint = new QLabel(hintText, this);
     QPalette hp = hint->palette();
     hp.setColor(QPalette::WindowText, Theme::dimText(palette()));
     hint->setPalette(hp);
@@ -257,17 +260,18 @@ void StockDetailDialog::updateQuote(const Quote &q)
     }
     renderHeader();
 
-    // 오늘 봉을 실시간 시세로 갱신
-    if (q.hasHighLow && q.priceValue > 0) {
-        const QDate today = q.tradedAt.isValid() ? q.tradedAt.date() : QDate::currentDate();
-        m_chart->applyLive(today, q.openValue, q.highValue, q.lowValue, q.priceValue, chartVolume(q));
+    // 오늘 봉을 실시간 시세로 갱신 (차트는 KRX 기준)
+    if (hasLiveCandle(q)) {
+        const VenuePrice &k = q.krx;
+        const QDate today = k.tradedAt.isValid() ? k.tradedAt.date() : QDate::currentDate();
+        m_chart->applyLive(today, k.openValue, k.highValue, k.lowValue, k.priceValue, chartVolume(q));
     }
 }
 
 // 실시간 거래량을 차트 단위로 (지수 차트는 천 주 단위, 실시간 시세는 주 단위)
 double StockDetailDialog::chartVolume(const Quote &q) const
 {
-    return m_isIndex ? q.volumeValue / 1000.0 : q.volumeValue;
+    return m_isIndex ? q.krx.volumeValue / 1000.0 : q.krx.volumeValue;
 }
 
 QString StockDetailDialog::fmtPrice(double v) const
@@ -298,7 +302,7 @@ void StockDetailDialog::renderHeader()
     }
 
     const Quote &q = m_quote;
-    QString status = StockService::marketStatusText(q.marketStatus);
+    QString status = m_isIndex ? StockService::marketStatusText(q.marketStatus) : StockService::statusText(q);
     if (q.tradedAt.isValid())
         status += QStringLiteral(" · ") + q.tradedAt.toString(QStringLiteral("MM/dd HH:mm:ss"));
     m_status->setText(colored(status, dim));
@@ -349,11 +353,35 @@ void StockDetailDialog::renderHeader()
 
     // 지수는 시가총액 대신 빈 칸 (열 맞춤 유지)
     const QString capCell = m_isIndex ? QStringLiteral("<td></td><td></td>") : cell(tr("시가총액"), cap);
+
+    // NXT에서도 거래되는 종목은 거래소별 현재가/거래량 한 줄 더
+    QString venueRow;
+    if (!m_isIndex && q.nxt.valid) {
+        auto venuePrice = [&](const VenuePrice &v, bool isNxt) {
+            if (!v.valid)
+                return QStringLiteral("-");
+            const QColor c = v.direction == 0 ? text : Theme::directionColor(pal, v.direction);
+            QString s = colored(v.price, c, true) + QStringLiteral(" ")
+                      + colored(QStringLiteral("(") + signedPercent(v.rate) + QStringLiteral(")"), c);
+            const QString st = StockService::venueStatusText(v, isNxt);
+            if (!st.isEmpty())
+                s += colored(QStringLiteral(" ") + st, dim);
+            return s;
+        };
+        auto venueVolume = [&](const VenuePrice &v) {
+            return v.valid && !v.volume.isEmpty() ? colored(v.volume, text, true) : QStringLiteral("-");
+        };
+        venueRow = QStringLiteral("<tr>%1%2%3%4</tr>")
+                       .arg(cell(tr("KRX"), venuePrice(q.krx, false)), cell(tr("NXT"), venuePrice(q.nxt, true)),
+                            cell(tr("KRX 거래량"), venueVolume(q.krx)), cell(tr("NXT 거래량"), venueVolume(q.nxt)));
+    }
+
     m_stats->setText(QStringLiteral("<table cellspacing=\"0\" cellpadding=\"2\">"
-                                    "<tr>%1%2%3%4</tr><tr>%5%6%7%8</tr></table>")
+                                    "<tr>%1%2%3%4</tr><tr>%5%6%7%8</tr>%9</table>")
                          .arg(cell(tr("시가"), open), cell(tr("고가"), high), cell(tr("저가"), low), cell(tr("전일 종가"), prev),
-                              cell(tr("거래량"), volume), cell(tr("거래대금"), value), capCell,
-                              cell(tr("52주 최고/최저"), w52)));
+                              cell(q.integrated ? tr("통합 거래량") : tr("거래량"), volume),
+                              cell(q.integrated ? tr("통합 거래대금") : tr("거래대금"), value), capCell,
+                              cell(tr("52주 최고/최저"), w52), venueRow));
 }
 
 // ── 차트 ──
@@ -383,10 +411,10 @@ void StockDetailDialog::onChartLoaded(const QString &symbol, const QString &time
     m_decimals = decimals;
     m_chart->setCandles(candles, toTimeframe(timeframe), decimals);
     // 받은 차트가 오늘 시세보다 늦으면 실시간 값으로 맞춘다
-    if (m_hasQuote && m_quote.hasHighLow && m_quote.priceValue > 0) {
-        const QDate today = m_quote.tradedAt.isValid() ? m_quote.tradedAt.date() : QDate::currentDate();
-        m_chart->applyLive(today, m_quote.openValue, m_quote.highValue, m_quote.lowValue,
-                           m_quote.priceValue, chartVolume(m_quote));
+    if (m_hasQuote && hasLiveCandle(m_quote)) {
+        const VenuePrice &k = m_quote.krx;
+        const QDate today = k.tradedAt.isValid() ? k.tradedAt.date() : QDate::currentDate();
+        m_chart->applyLive(today, k.openValue, k.highValue, k.lowValue, k.priceValue, chartVolume(m_quote));
     }
 }
 

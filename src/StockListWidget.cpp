@@ -225,9 +225,10 @@ void StockListWidget::updateQuote(const Quote &q)
     if (!item)
         return;
 
-    // 종목명 / 종목코드
+    // 종목명 / 종목코드 (현재가가 NXT 시세면 표시)
     item->setText(ColName, q.name.isEmpty() ? q.code : q.name);
-    item->setData(ColName, kSubRole, q.code);
+    item->setData(ColName, kSubRole,
+                  q.source == QLatin1String("NXT") ? q.code + QStringLiteral(" · NXT") : q.code);
 
     // 현재가 / 대비 + 등락률
     item->setText(ColPrice, q.price);
@@ -263,13 +264,27 @@ void StockListWidget::updateQuote(const Quote &q)
 
     const QString highText = q.hasHighLow ? QStringLiteral("%1 (%2)").arg(q.high, signedPercent(q.highRate)) : q.high;
     const QString lowText = q.hasHighLow ? QStringLiteral("%1 (%2)").arg(q.low, signedPercent(q.lowRate)) : q.low;
-    const QString tip = tr("%1 (%2)\n현재가 %3  %4 (%5)\n시가 %6\n고가 %7\n저가 %8\n거래량 %9  거래대금 %10\n%11 %12")
-                            .arg(q.name, q.code, q.price, Theme::arrowText(q.direction, q.change),
-                                 signedPercent(q.rate), q.open, highText, lowText, q.volume)
-                            .arg(q.tradeValue, StockService::marketStatusText(q.marketStatus),
-                                 q.tradedAt.toString(QStringLiteral("MM/dd HH:mm:ss")));
+    // 거래소 한 곳의 시세 한 줄: "NXT 189,000  ▲ 6,600 (+3.62%)  거래량 7,185,676  애프터마켓"
+    auto venueLine = [this](const QString &label, const VenuePrice &v, bool isNxt) {
+        if (!v.valid)
+            return label + QStringLiteral(" -");
+        return tr("%1 %2  %3 (%4)  거래량 %5  %6")
+            .arg(label, v.price, Theme::arrowText(v.direction, v.change), signedPercent(v.rate), v.volume,
+                 StockService::venueStatusText(v, isNxt));
+    };
+
+    QStringList tip;
+    tip << QStringLiteral("%1 (%2)").arg(q.name, q.code);
+    tip << tr("현재가 %1  %2 (%3)").arg(q.price, Theme::arrowText(q.direction, q.change), signedPercent(q.rate))
+               + (q.nxt.valid ? QStringLiteral("  [%1]").arg(q.source) : QString());
+    tip << tr("시가 %1").arg(q.open) << tr("고가 %1").arg(highText) << tr("저가 %1").arg(lowText);
+    tip << (q.integrated ? tr("통합 거래량 %1  거래대금 %2") : tr("거래량 %1  거래대금 %2")).arg(q.volume, q.tradeValue);
+    if (q.nxt.valid)
+        tip << venueLine(QStringLiteral("KRX"), q.krx, false) << venueLine(QStringLiteral("NXT"), q.nxt, true);
+    tip << QStringLiteral("%1 %2").arg(StockService::statusText(q), q.tradedAt.toString(QStringLiteral("MM/dd HH:mm:ss")));
+    const QString tipText = tip.join(QLatin1Char('\n'));
     for (int c = 0; c < ColCount; ++c)
-        item->setToolTip(c, tip);
+        item->setToolTip(c, tipText);
 
     updateColumnVisibility();
 }
