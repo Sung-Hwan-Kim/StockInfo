@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppSettings.h"
+#include "FinanceService.h"
 #include "QuoteListModel.h"
 #include "StockService.h"
 
@@ -26,6 +27,10 @@ class AppController : public QObject
     // 시세 기준: 0 통합 / 1 KRX / 2 NXT
     Q_PROPERTY(int priceSourceIndex READ priceSourceIndex WRITE setPriceSourceIndex NOTIFY priceSourceChanged)
     Q_PROPERTY(QStringList priceSourceNames READ priceSourceNames CONSTANT)
+    // OpenDART 인증키 (종목 상세의 자산, 지배주주매출)
+    Q_PROPERTY(QString dartApiKey READ dartApiKey WRITE setDartApiKey NOTIFY dartApiKeyChanged)
+    Q_PROPERTY(QString dartHomepage READ dartHomepage CONSTANT)
+    Q_PROPERTY(int financeRevision READ financeRevision NOTIFY financeChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusChanged)
     Q_PROPERTY(QVariantList stocks READ stocks NOTIFY stocksChanged)
@@ -59,6 +64,11 @@ public:
     void setPriceSourceIndex(int index);
     QStringList priceSourceNames() const;
 
+    QString dartApiKey() const { return m_settings.dartApiKey; }
+    void setDartApiKey(const QString &key);
+    QString dartHomepage() const { return QString::fromLatin1(FinanceService::kDartHomepage); }
+    int financeRevision() const { return m_financeRevision; }
+
     bool busy() const { return m_busy; }
     QString statusText() const;
 
@@ -83,6 +93,9 @@ public:
     Q_INVOKABLE bool hasStock(const QString &code) const;
     // 시세(표시용 문자열 포함). 아직 없으면 이름/코드만
     Q_INVOKABLE QVariantMap quote(const QString &code) const;
+    // 종목 상세의 재무 정보: 요청 / 읽기(표시용 문자열)
+    Q_INVOKABLE void loadFinance(const QString &code);
+    Q_INVOKABLE QVariantMap finance(const QString &code) const;
     Q_INVOKABLE void openNaver(const QString &code, bool isIndex);
     Q_INVOKABLE void setChartIndicator(const QString &key, bool on);
 
@@ -91,6 +104,8 @@ signals:
     void darkModeChanged();
     void refreshSecondsChanged();
     void priceSourceChanged();
+    void dartApiKeyChanged();
+    void financeChanged();
     void busyChanged();
     void statusChanged();
     void stocksChanged();
@@ -108,10 +123,12 @@ private:
 
     AppSettings m_settings;
     StockService *m_service = nullptr;
+    FinanceService *m_finance = nullptr;
     QuoteListModel m_kospiModel;
     QuoteListModel m_kosdaqModel;
     QHash<QString, Quote> m_quotes;
     int m_revision = 0;
+    int m_financeRevision = 0;
 
     QTimer m_refreshTimer;
     QTimer m_tick; // 상태 표시 (n초 후 갱신)

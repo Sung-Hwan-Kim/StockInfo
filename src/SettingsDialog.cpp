@@ -1,10 +1,12 @@
 #include "SettingsDialog.h"
 
+#include "FinanceService.h"
 #include "Skin.h"
 #include "StockService.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -18,6 +20,7 @@
 #include <QSpinBox>
 #include <QSystemTrayIcon>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace {
@@ -65,6 +68,25 @@ SettingsDialog::SettingsDialog(const AppSettings &settings, StockService *servic
                                  "KRX: 한국거래소 시세만\n"
                                  "NXT: 넥스트레이드 시세 (NXT에서 거래되지 않는 종목은 KRX)"));
     form->addRow(tr("시세 기준:"), m_priceSource);
+
+    // DART 인증키 (종목 상세의 자산, 지배주주매출)
+    m_dartKey = new QLineEdit(settings.dartApiKey, general);
+    m_dartKey->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+    m_dartKey->setAccessibleName(tr("DART 인증키")); // 줄 배치라 앞의 이름표와 자동으로 연결되지 않는다
+    m_dartKey->setClearButtonEnabled(true);
+    m_dartKey->setPlaceholderText(tr("비워 두면 자산과 지배주주매출은 표시하지 않음"));
+    m_dartKey->setToolTip(tr("종목 상세의 자산과 지배주주매출은 금융감독원 OpenDART에서 조회합니다.\n"
+                             "opendart.fss.or.kr에서 무료로 받은 인증키(40자리)를 넣으세요.\n"
+                             "인증키는 이 컴퓨터의 설정 파일에만 저장되고 OpenDART 조회에만 쓰입니다."));
+    auto *dartSite = new QPushButton(tr("인증키 신청"), general);
+    dartSite->setAutoDefault(false);
+    dartSite->setToolTip(tr("웹 브라우저에서 OpenDART 열기 (인증키 신청/관리 → 인증키 신청)"));
+    connect(dartSite, &QPushButton::clicked, this,
+            [] { QDesktopServices::openUrl(QUrl(QString::fromLatin1(FinanceService::kDartHomepage))); });
+    auto *dartRow = new QHBoxLayout;
+    dartRow->addWidget(m_dartKey, 1);
+    dartRow->addWidget(dartSite);
+    form->addRow(tr("DART 인증키:"), dartRow);
 
     m_fontSize = new QSpinBox(general);
     m_fontSize->setRange(8, 32);
@@ -207,6 +229,8 @@ void SettingsDialog::keyPressEvent(QKeyEvent *e)
             addSelectedResult();
             return;
         }
+        if (fw == m_dartKey)
+            return;
     }
     QDialog::keyPressEvent(e);
 }
@@ -338,6 +362,7 @@ void SettingsDialog::applyTo(AppSettings &settings) const
     settings.alwaysOnTop = m_onTop->isChecked();
     settings.skin = m_skin->currentData().toString();
     settings.priceSource = m_priceSource->currentData().toString();
+    settings.dartApiKey = m_dartKey->text().trimmed();
     settings.showTrayIcon = m_trayIcon->isChecked();
     settings.closeToTray = m_closeToTray->isChecked();
     settings.minimizeToTray = m_minimizeToTray->isChecked();

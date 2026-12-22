@@ -26,6 +26,8 @@ public:
     QString skin = QStringLiteral("Dark");
     // 종목 시세 기준 거래소: "Integrated"(통합, 기본) / "KRX" / "NXT"
     QString priceSource = QStringLiteral("Integrated");
+    // OpenDART 인증키 (종목 상세의 자산/지배주주매출), 비어 있으면 조회하지 않음
+    QString dartApiKey;
 
     // 트레이
     bool showTrayIcon = true;     // 알림 영역(트레이)에 아이콘 표시

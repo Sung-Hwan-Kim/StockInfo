@@ -117,10 +117,11 @@ ChartWidget::Timeframe toTimeframe(const QString &tf)
 
 } // namespace
 
-StockDetailDialog::StockDetailDialog(StockService *service, const QString &code, const QString &name,
-                                     const QString &market, bool isIndex, QWidget *parent)
+StockDetailDialog::StockDetailDialog(StockService *service, FinanceService *finance, const QString &code,
+                                     const QString &name, const QString &market, bool isIndex, QWidget *parent)
     : QDialog(parent)
     , m_service(service)
+    , m_financeService(finance)
     , m_code(code)
     , m_name(name.isEmpty() ? code : name)
     , m_market(market)
@@ -160,6 +161,16 @@ StockDetailDialog::StockDetailDialog(StockService *service, const QString &code,
     m_stats = new QLabel(this);
     m_stats->setTextFormat(Qt::RichText);
     m_stats->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+    // ── 재무 정보 (지수에는 없음) ──
+    if (!m_isIndex) {
+        m_finance = new QLabel(this);
+        m_finance->setTextFormat(Qt::RichText);
+        m_finance->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        m_financeNote = new QLabel(this);
+        m_financeNote->setTextFormat(Qt::PlainText);
+        m_financeNote->setWordWrap(true);
+    }
 
     // ── 차트 옵션 ──
     auto *options = new QHBoxLayout;
@@ -228,6 +239,10 @@ StockDetailDialog::StockDetailDialog(StockService *service, const QString &code,
     root->setSpacing(8);
     root->addLayout(head);
     root->addWidget(m_stats);
+    if (m_finance) {
+        root->addWidget(m_finance);
+        root->addWidget(m_financeNote);
+    }
     root->addLayout(options);
     root->addWidget(m_chart, 1);
     root->addWidget(hint);
@@ -238,6 +253,15 @@ StockDetailDialog::StockDetailDialog(StockService *service, const QString &code,
         loadChart(b->property("timeframe").toString());
         saveState();
     });
+
+    if (!m_isIndex) {
+        connect(m_financeService, &FinanceService::updated, this, [this](const QString &updatedCode) {
+            if (updatedCode == m_code)
+                renderFinance();
+        });
+        connect(m_financeService, &FinanceService::dartKeyChanged, this, [this] { m_financeService->fetch(m_code); });
+        m_financeService->fetch(m_code);
+    }
 
     restoreState();
     renderHeader();
@@ -279,8 +303,43 @@ QString StockDetailDialog::fmtPrice(double v) const
     return krLocale().toString(v, 'f', m_decimals);
 }
 
+// 재무 정보. 지배주주매출/시총은 현재 시가총액으로 계산하므로 시세가 바뀔 때마다 다시 그린다
+void StockDetailDialog::renderFinance()
+{
+    if (!m_finance)
+        return;
+    const QPalette pal = palette();
+    const QColor text = pal.color(QPalette::WindowText);
+    const QColor dim = solidDim(pal);
+    const FinanceInfo info = m_financeService->info(m_code);
+    const FinanceText t = FinanceService::describe(info, m_hasQuote ? m_quote.marketCap : 0);
+
+    auto cell = [&](const QString &label, const QString &value) {
+        return QStringLiteral("<td style=\"color:%1; padding-right:6px;\">%2</td><td style=\"padding-right:22px;\">%3</td>")
+            .arg(dim.name(), label.toHtmlEscaped(), colored(value, text, true));
+    };
+    QString rows;
+    if (info.isFund) {
+        rows = QStringLiteral("<tr>%1</tr>").arg(cell(t.dividendLabel, t.dividend));
+    } else {
+        rows = QStringLiteral("<tr>%1%2%3%4</tr><tr>%5%6%7</tr>")
+                   .arg(cell(tr("매출"), t.revenue), cell(tr("영업이익"), t.operatingProfit),
+                        cell(t.netLabel, t.netProfit), cell(tr("자산"), t.assets),
+                        cell(tr("지배주주매출"), t.controllingRevenue), cell(tr("지배주주매출/시총"), t.revenueToCap),
+                        cell(t.dividendLabel, t.dividend));
+    }
+    m_finance->setText(QStringLiteral("<table cellspacing=\"0\" cellpadding=\"2\">%1</table>").arg(rows));
+
+    QPalette np = m_financeNote->palette();
+    np.setColor(QPalette::WindowText, dim);
+    m_financeNote->setPalette(np);
+    m_financeNote->setText(t.note);
+}
+
 void StockDetailDialog::renderHeader()
 {
+    renderFinance();
+
     const QPalette pal = palette();
     const QColor text = pal.color(QPalette::WindowText);
     const QColor dim = solidDim(pal);

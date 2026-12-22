@@ -46,6 +46,7 @@ QString marketOfExchange(const QString &exchange)
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , m_service(new StockService(this))
+    , m_finance(new FinanceService(this))
 {
     m_settings.load();
 
@@ -329,6 +330,7 @@ void MainWindow::applyRuntimeSettings()
     m_tray->setVisible(m_settings.showTrayIcon && QSystemTrayIcon::isSystemTrayAvailable());
 
     m_service->setPriceSource(StockService::priceSourceFromString(m_settings.priceSource));
+    m_finance->setDartKey(m_settings.dartApiKey);
     m_refreshTimer.setInterval(m_settings.refreshSeconds * 1000);
     refreshNow();
     m_countdownTimer.start();
@@ -453,7 +455,7 @@ void MainWindow::openDetail(const QString &code)
         }
     }
 
-    auto *dlg = new StockDetailDialog(m_service, code, name, market, isIndex, this);
+    auto *dlg = new StockDetailDialog(m_service, m_finance, code, name, market, isIndex, this);
     m_details.insert(code, dlg);
     connect(dlg, &QObject::destroyed, this, [this, code] { m_details.remove(code); });
     if (m_lastQuotes.contains(code))

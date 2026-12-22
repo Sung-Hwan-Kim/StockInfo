@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.21)
 # macOS: 실행할 수 있는 가장 낮은 버전 (Qt 6.7 기준 macOS 12). project()보다 먼저 정해야 한다.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "최소 macOS 버전")
 
-project(StockInfo VERSION 1.7.1 LANGUAGES CXX)
+project(StockInfo VERSION 1.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,6 +37,8 @@ qt_add_library(stockinfo_core STATIC
     src/AppSettings.cpp
     src/StockService.h
     src/StockService.cpp
+    src/FinanceService.h
+    src/FinanceService.cpp
     src/ChartData.h
     src/ChartData.cpp
     src/ChartCanvas.h
@@ -47,6 +49,8 @@ qt_add_library(stockinfo_core STATIC
 )
 target_include_directories(stockinfo_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(stockinfo_core PUBLIC Qt6::Gui Qt6::Network)
+# DART 고유번호 목록(ZIP)을 푸는 QZipReader가 Qt 내부 헤더에 있다
+target_link_libraries(stockinfo_core PRIVATE Qt6::CorePrivate)
 target_compile_definitions(stockinfo_core PUBLIC STOCKINFO_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     # 소스 파일의 한글 문자열을 UTF-8로 처리

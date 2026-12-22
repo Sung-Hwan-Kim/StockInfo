@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppSettings.h"
+#include "FinanceService.h"
 #include "StockService.h"
 
 #include <QHash>
@@ -65,6 +66,7 @@ private:
 
     AppSettings m_settings;
     StockService *m_service = nullptr;
+    FinanceService *m_finance = nullptr; // 종목 상세의 재무 정보
 
     IndexPanel *m_kospiPanel = nullptr;
     IndexPanel *m_kosdaqPanel = nullptr;

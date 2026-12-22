@@ -5,7 +5,7 @@
 <h1 align="center">StockInfo — 코스피 · 코스닥 주식 정보</h1>
 
 <p align="center">Qt 6로 만든 주식 시세 뷰어 — PC(Windows / macOS / Linux) + <b>안드로이드(폰 · 태블릿)</b><br>
-<b>버전 1.7.1</b> · <a href="https://github.com/Sung-Hwan-Kim/StockInfo/releases/latest">Windows 실행 파일 다운로드</a> · <a href="#변경-이력">변경 이력</a></p>
+<b>버전 1.8.0</b> · <a href="https://github.com/Sung-Hwan-Kim/StockInfo/releases/latest">Windows 실행 파일 다운로드</a> · <a href="#변경-이력">변경 이력</a></p>
 
 ## 실행 화면
 
@@ -92,6 +92,7 @@ PC 버전과 같은 시세 · 차트 코드를 쓰고, 화면은 터치에 맞�
 | 상세 화면 | 위 시세 요약 + 아래 차트 | 왼쪽 시세 요약 + 오른쪽 큰 차트 | 위 시세 요약 + 아래 큰 차트 |
 
 - 종목 · 지수를 **탭**하면 상세 화면 (시세 요약 + 일/주/월봉 차트, 이동평균, 볼린저밴드, 거래량, MACD · OSC, RSI, 스토캐스틱)
+- 종목 상세에 **매출 · 이익 · 자산 · 배당 · 지배주주매출**을 함께 표시합니다. 자산과 지배주주매출은 [종목 추가 / 관리]에 [DART 인증키](#dart-인증키)를 넣어야 나옵니다.
 - 차트: **끌기** 이동, **두 손가락** 확대 / 축소, **탭** 값 보기, **두 번 탭** 처음 보기
 - 종목 목록: **아래로 당겨서 새로고침**, **길게 누르면** 메뉴 (상세 보기 / 네이버 금융 / 삭제)
 - 오른쪽 위 ⟳ 버튼: 즉시 갱신, ⋮ 메뉴: 종목 추가/관리, 다크/라이트 모드, 버전 정보
@@ -116,6 +117,17 @@ PC 버전과 같은 시세 · 차트 코드를 쓰고, 화면은 터치에 맞�
   - 종목의 실제 시장(코스피/코스닥)을 자동으로 판별해서 알맞은 목록에 표시합니다.
 - **종목 · 지수 상세 창** (종목이나 코스피 · 코스닥 지수 패널을 더블클릭, 또는 오른쪽 클릭 → [상세 보기])
   - 현재가 · 대비 · 등락률, 시가 / 고가 / 저가(등락률), 전일 종가, 거래량, 거래대금, 시가총액(종목), 52주 최고 / 최저
+  - **재무 정보** (종목만, ETF · ETN은 분배율만)
+
+    | 항목 | 내용 | 출처 |
+    |---|---|---|
+    | 매출, 영업이익, 순이익(지배) | 최근 4분기 합계. 분기 자료가 모자라면 최근 연간 | 네이버 금융 |
+    | 배당 | 주당배당금 (배당수익률) | 네이버 금융 |
+    | 자산 | 최근 분기 말 자산총계 (연결 재무제표, 없으면 개별) | DART |
+    | 지배주주매출 | 매출 × (지배주주지분 ÷ 자본총계). **공시되는 값이 아니라 추정값**입니다 | 계산 |
+    | 지배주주매출/시총 | 지배주주매출 ÷ 현재 시가총액 (우선주는 계산하지 않음) | 계산 |
+
+    자산과 지배주주매출은 [DART 인증키](#dart-인증키)를 넣어야 표시됩니다.
   - 지수 차트의 거래량은 천 주 단위로 표시됩니다.
   - 차트: 일봉 / 주봉 / 월봉 캔들, 이동평균선(5 · 20 · 60 · 120), 볼린저밴드(20, 2), 거래량,
     MACD(12, 26, 9: MACD선 · 시그널 · OSC 막대), RSI(14), 스토캐스틱 슬로우(12, 5, 5) — 지표마다 켜고 끄기
@@ -171,6 +183,16 @@ PC 버전과 같은 시세 · 차트 코드를 쓰고, 화면은 터치에 맞�
 | Ctrl+T | 항상 위에 표시 |
 | Ctrl+Q | 종료 |
 
+## DART 인증키
+
+종목 상세의 **자산 · 지배주주매출 · 지배주주매출/시총**은 금융감독원 전자공시 [OpenDART](https://opendart.fss.or.kr/)에서 자산 · 자본을 받아 계산합니다.
+OpenDART는 사람마다 무료 인증키가 있어야 쓸 수 있습니다. 인증키가 없으면 이 세 항목만 `-`로 표시되고 나머지는 그대로 나옵니다.
+
+1. [OpenDART](https://opendart.fss.or.kr/)의 [인증키 신청/관리 → 인증키 신청]에서 40자리 인증키를 받습니다.
+2. PC는 [환경설정 → DART 인증키], 안드로이드는 [종목 추가 / 관리 → DART 인증키]에 넣습니다.
+
+인증키는 이 기기의 설정 파일(INI)에 **암호화하지 않고** 저장되며 OpenDART 조회에만 쓰입니다. 설정 파일을 다른 사람에게 줄 때는 `DartApiKey` 줄을 지우세요.
+
 ## 설정 파일 (INI)
 
 실행 파일과 같은 폴더의 `StockInfo.ini`에 저장됩니다.
@@ -186,6 +208,7 @@ ListFontSize=11       ; 종목 목록 글꼴 크기(pt)
 AlwaysOnTop=false
 Skin=Dark             ; Dark(기본) 또는 Light
 PriceSource=Integrated ; 시세 기준: Integrated(통합, 기본) / KRX / NXT
+DartApiKey=           ; OpenDART 인증키 (종목 상세의 자산 · 지배주주매출)
 TrayIcon=true         ; 트레이 아이콘 표시
 CloseToTray=true      ; 닫기(X) → 트레이로 숨기기
 MinimizeToTray=false  ; 최소화 → 트레이로 숨기기
@@ -476,7 +499,7 @@ python tools/make_icon.py
 
 ```
 src/            PC 앱 + 공용 코드
-                  공용: StockService(시세), AppSettings(INI), ChartData(보조지표), ChartCanvas(차트 그리기), SkinPalette
+                  공용: StockService(시세), FinanceService(재무 정보), AppSettings(INI), ChartData(보조지표), ChartCanvas(차트 그리기), SkinPalette
                   PC:   MainWindow, IndexPanel, StockListWidget, StockDetailDialog, ChartWidget, SettingsDialog …
 mobile/         안드로이드 앱 (Qt Quick): AppController, QuoteListModel, ChartItem, qml/*.qml, android/(매니페스트·아이콘)
 resources/      아이콘, Windows 리소스(.rc) 템플릿, macOS Info.plist 템플릿
@@ -490,6 +513,10 @@ docs/           README 스크린샷
 
 버전은 `CMakeLists.txt`의 `project(StockInfo VERSION x.y.z)` 한 곳에서 관리합니다.
 (버전 정보 창, 상태 표시줄, Windows 실행 파일 속성, macOS 번들에 자동 반영)
+
+### 1.8.0
+- **종목 상세에 재무 정보 추가**: 매출, 영업이익, 순이익(지배), 자산, 배당, 지배주주매출(추정), 지배주주매출/시총 (PC · 안드로이드)
+  - 자산과 지배주주매출은 설정에 [DART 인증키](#dart-인증키)를 넣으면 표시
 
 ### 1.7.1
 - **통합 시세 기준에서 NXT 가격이 갱신되지 않던 문제 수정**
@@ -550,4 +577,5 @@ docs/           README 스크린샷
 
 네이버 금융의 공개 시세 API(비공식)를 사용합니다. 실시간 시세는 polling API, 차트(일/주/월봉)는 fchart API에서 받습니다.
 NXT 시세와 KRX+NXT 통합 시가 · 고가 · 저가 · 거래량도 polling API 응답에 함께 들어 있습니다 (차트 API는 KRX 기준).
+종목 상세의 매출 · 이익 · 배당은 네이버 금융 모바일 API(비공식), 자산 · 자본은 금융감독원 [OpenDART](https://opendart.fss.or.kr/) API에서 받습니다.
 API가 바뀌면 동작하지 않을 수 있고, 표시되는 시세는 참고용입니다.

@@ -82,6 +82,7 @@ void AppSettings::load()
         priceSource = QStringLiteral("NXT");
     else
         priceSource = QStringLiteral("Integrated");
+    dartApiKey = s.value(QStringLiteral("DartApiKey")).toString().trimmed();
     s.endGroup();
 
     s.beginGroup(QStringLiteral("Window"));
@@ -127,6 +128,7 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("AlwaysOnTop"), alwaysOnTop);
     s.setValue(QStringLiteral("Skin"), skin);
     s.setValue(QStringLiteral("PriceSource"), priceSource);
+    s.setValue(QStringLiteral("DartApiKey"), dartApiKey);
     s.setValue(QStringLiteral("TrayIcon"), showTrayIcon);
     s.setValue(QStringLiteral("CloseToTray"), closeToTray);
     s.setValue(QStringLiteral("MinimizeToTray"), minimizeToTray);

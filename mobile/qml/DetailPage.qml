@@ -4,7 +4,7 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import StockInfo
 
-// 종목 / 지수 상세: 시세 요약 + 차트
+// 종목 / 지수 상세: 시세 요약 + 재무 정보 + 차트
 //   세로 / 태블릿: 위에 시세 요약, 아래에 차트
 //   폰 가로      : 왼쪽에 시세 요약(스크롤), 오른쪽에 큰 차트
 Page {
@@ -18,6 +18,15 @@ Page {
     // App.quotesRevision이 바뀔 때마다 다시 읽는다 (실시간 갱신)
     readonly property var q: { App.quotesRevision; return App.quote(page.code) }
     readonly property int dir: q.direction || 0
+    // 재무 정보 (종목만). 시총 대비 비율은 시세가 바뀔 때마다 다시 계산한다
+    readonly property var fin: { App.financeRevision; App.quotesRevision; return isIndex ? ({}) : App.finance(page.code) }
+    readonly property bool hasStatements: !isIndex && fin.isFund !== true
+
+    Component.onCompleted: if (!isIndex) App.loadFinance(code)
+    Connections {
+        target: App
+        function onDartApiKeyChanged() { if (!page.isIndex) App.loadFinance(page.code) }
+    }
 
     function colorOf(d) { return d > 0 ? App.colors.up : d < 0 ? App.colors.down : App.colors.text }
 
@@ -163,6 +172,24 @@ Page {
                         value: page.q.nxtVolume || "-"
                         Layout.fillWidth: true
                     }
+
+                    // 재무 정보
+                    StatItem { visible: page.hasStatements; label: "매출"; value: page.fin.revenue || "-"; Layout.fillWidth: true }
+                    StatItem { visible: page.hasStatements; label: "영업이익"; value: page.fin.operatingProfit || "-"; Layout.fillWidth: true }
+                    StatItem { visible: page.hasStatements; label: page.fin.netLabel || "순이익"; value: page.fin.netProfit || "-"; Layout.fillWidth: true }
+                    StatItem { visible: page.hasStatements; label: "자산"; value: page.fin.assets || "-"; Layout.fillWidth: true }
+                    StatItem { visible: page.hasStatements; label: "지배주주매출"; value: page.fin.controllingRevenue || "-"; Layout.fillWidth: true }
+                    StatItem { visible: page.hasStatements; label: "지배주주매출/시총"; value: page.fin.revenueToCap || "-"; Layout.fillWidth: true }
+                    StatItem { visible: !page.isIndex; label: page.fin.dividendLabel || "배당"; value: page.fin.dividend || "-"; Layout.fillWidth: true }
+                }
+
+                Label {
+                    visible: !page.isIndex && text.length > 0
+                    text: page.fin.note || ""
+                    color: App.colors.dim
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
                 }
 
                 // 봉 주기 + 네이버 금융

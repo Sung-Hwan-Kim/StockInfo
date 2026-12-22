@@ -54,6 +54,29 @@ Page {
             }
             RowLayout {
                 Layout.fillWidth: true
+                Label { text: "DART 인증키"; color: App.colors.text }
+                TextField {
+                    Layout.fillWidth: true
+                    text: App.dartApiKey
+                    echoMode: activeFocus ? TextInput.Normal : TextInput.Password
+                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
+                    onEditingFinished: App.dartApiKey = text
+                }
+                Button {
+                    text: "신청"
+                    flat: true
+                    onClicked: Qt.openUrlExternally(App.dartHomepage)
+                }
+            }
+            Label {
+                text: "종목 상세의 자산과 지배주주매출에 필요합니다. opendart.fss.or.kr에서 무료로 받은 40자리 키를 넣으세요."
+                color: App.colors.dim
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
                 Label { text: "다크 모드"; color: App.colors.text; Layout.fillWidth: true }
                 Switch {
                     checked: App.darkMode

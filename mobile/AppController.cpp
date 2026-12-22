@@ -68,9 +68,15 @@ QString marketOfExchange(const QString &exchange)
 AppController::AppController(QObject *parent)
     : QObject(parent)
     , m_service(new StockService(this))
+    , m_finance(new FinanceService(this))
 {
     m_settings.load();
     m_service->setPriceSource(StockService::priceSourceFromString(m_settings.priceSource));
+    m_finance->setDartKey(m_settings.dartApiKey);
+    connect(m_finance, &FinanceService::updated, this, [this] {
+        ++m_financeRevision;
+        emit financeChanged();
+    });
     loadChartPrefs();
     rebuildModels();
 
@@ -252,6 +258,43 @@ QVariantMap AppController::quote(const QString &code) const
         status += QStringLiteral(" · ") + q.tradedAt.toString(QStringLiteral("MM/dd HH:mm:ss"));
     m[QStringLiteral("status")] = status;
     return m;
+}
+
+// ── 재무 정보 ──
+
+void AppController::loadFinance(const QString &code)
+{
+    m_finance->fetch(code);
+}
+
+QVariantMap AppController::finance(const QString &code) const
+{
+    const FinanceInfo info = m_finance->info(code);
+    const FinanceText t = FinanceService::describe(info, m_quotes.value(code).marketCap);
+    return {
+        {QStringLiteral("isFund"), info.isFund},
+        {QStringLiteral("revenue"), t.revenue},
+        {QStringLiteral("operatingProfit"), t.operatingProfit},
+        {QStringLiteral("netLabel"), t.netLabel},
+        {QStringLiteral("netProfit"), t.netProfit},
+        {QStringLiteral("assets"), t.assets},
+        {QStringLiteral("dividendLabel"), t.dividendLabel},
+        {QStringLiteral("dividend"), t.dividend},
+        {QStringLiteral("controllingRevenue"), t.controllingRevenue},
+        {QStringLiteral("revenueToCap"), t.revenueToCap},
+        {QStringLiteral("note"), t.note},
+    };
+}
+
+void AppController::setDartApiKey(const QString &key)
+{
+    const QString k = key.trimmed();
+    if (k == m_settings.dartApiKey)
+        return;
+    m_settings.dartApiKey = k;
+    m_settings.save();
+    m_finance->setDartKey(k);
+    emit dartApiKeyChanged();
 }
 
 void AppController::setBusy(bool b)

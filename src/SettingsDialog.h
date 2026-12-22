@@ -50,6 +50,7 @@ private:
     QCheckBox *m_onTop;
     QComboBox *m_skin;
     QComboBox *m_priceSource;
+    QLineEdit *m_dartKey;
     QCheckBox *m_trayIcon;
     QCheckBox *m_closeToTray;
     QCheckBox *m_minimizeToTray;
