@@ -1,0 +1,158 @@
+# 데비안 패키지(.deb, amd64) 빌드
+#  - 릴리즈를 공개하면: 그 태그를 빌드해 릴리즈에 .deb를 올린다
+#  - 수동 실행 (Actions → Debian 빌드 → Run workflow): 릴리즈 태그를 적으면 그 태그를 빌드해 올리고, 비우면 빌드 결과만 보관
+#  - 코드를 푸시하면: 빌드와 설치 · 실행 확인만 한다 (결과는 Actions 실행 화면의 Artifacts에 보관)
+name: Debian 빌드
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: ".deb를 올릴 릴리즈 태그 (예: v1.8.0). 비우면 릴리즈에 올리지 않음"
+        required: false
+        default: ""
+  push:
+    branches: ["**"]
+    paths:
+      - "src/**"
+      - "resources/**"
+      - "packaging/linux/**"
+      - "packaging/debian/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/debian.yml"
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+
+jobs:
+  build:
+    name: 패키지 만들기
+    runs-on: ubuntu-latest
+    # 지원 대상 중 라이브러리가 가장 오래된 배포판에서 만들어야 데비안 12 이상, 우분투 22.04 이상에 모두 설치된다
+    container: ubuntu:22.04
+    env:
+      QT_VERSION: "6.7.0"
+    outputs:
+      file: ${{ steps.meta.outputs.file }}
+    steps:
+      - name: 빌드에 필요한 패키지 설치
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends \
+            git ca-certificates g++ cmake ninja-build dpkg-dev file python3-venv \
+            libgl-dev libopengl-dev libegl1 libfontconfig1 libfreetype6 libdbus-1-3 libglib2.0-0 libgssapi-krb5-2 \
+            libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 \
+            libxcb-util1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1
+
+      - uses: actions/checkout@v7
+
+      # 이미 공개한 릴리즈에 올릴 때는 그 태그의 소스로 만든다 (패키지 스크립트는 지금 것을 사용)
+      - uses: actions/checkout@v7
+        if: env.RELEASE_TAG != ''
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          path: release-src
+
+      - name: 버전과 파일 이름
+        id: meta
+        shell: bash
+        run: |
+          src=.
+          [ -z "$RELEASE_TAG" ] || src=release-src
+          version=$(sed -n 's/^project(StockInfo VERSION \([0-9.]*\).*/\1/p' "$src/CMakeLists.txt")
+          if [ -n "$RELEASE_TAG" ]; then
+            if ! [[ "$RELEASE_TAG" =~ ^v[0-9][0-9A-Za-z.-]*$ ]]; then
+              echo "::error::릴리즈 태그 형식이 아닙니다: $RELEASE_TAG"
+              exit 1
+            fi
+            label="$RELEASE_TAG"
+          else
+            label="v$version"
+          fi
+          echo "src=$src" >> "$GITHUB_OUTPUT"
+          echo "file=StockInfo-$label-debian-amd64.deb" >> "$GITHUB_OUTPUT"
+
+      - name: Qt ${{ env.QT_VERSION }} 설치
+        shell: bash
+        run: |
+          python3 -m venv /opt/aqt
+          /opt/aqt/bin/pip install -q "aqtinstall==3.*"
+          for try in 1 2 3; do
+            /opt/aqt/bin/aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O /opt/qt \
+              --archives qtbase qttranslations icu && break
+            [ "$try" -lt 3 ] || exit 1
+            sleep 10
+          done
+
+      - name: 패키지 만들기
+        shell: bash
+        run: |
+          bash packaging/debian/build_deb.sh "/opt/qt/$QT_VERSION/gcc_64" \
+            "${{ steps.meta.outputs.file }}" "${{ steps.meta.outputs.src }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: StockInfo-debian-amd64
+          path: ${{ steps.meta.outputs.file }}
+          if-no-files-found: error
+          retention-days: 30
+
+  test:
+    name: 설치와 실행 (${{ matrix.image }})
+    needs: build
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: StockInfo-debian-amd64
+      - name: 설치 → 실행 → 삭제
+        shell: bash
+        run: bash packaging/debian/test_deb.sh "${{ needs.build.outputs.file }}" shots
+      - name: 화면 이름
+        id: shots
+        if: always()
+        shell: bash
+        run: |
+          image="${{ matrix.image }}"
+          echo "name=shots-${image/:/-}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ steps.shots.outputs.name }}
+          path: shots/
+          retention-days: 30
+
+  release:
+    name: 릴리즈에 올리기
+    needs: [build, test]
+    if: github.event_name == 'release' || inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: StockInfo-debian-amd64
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ needs.build.outputs.file }}
+        run: |
+          gh release upload "$RELEASE_TAG" "$FILE" --clobber --repo "$GITHUB_REPOSITORY"
+          {
+            echo "### $FILE"
+            echo '```'
+            sha256sum "$FILE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

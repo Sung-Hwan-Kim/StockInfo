@@ -35,7 +35,13 @@
 - **Windows**: `StockInfo-v<버전>-windows-x64.zip` — 압축을 풀고 `StockInfo.exe` 실행 (Windows 10/11 64비트, 설치 필요 없음)
 - **안드로이드**: `StockInfo-v<버전>-android.apk` — 폰/태블릿에서 내려받아 설치 (Android 9 이상)
   - 처음 설치할 때 "출처를 알 수 없는 앱 설치"를 허용해야 합니다. (Play 스토어 앱이 아님)
-- **Linux**: `StockInfo-v<버전>-linux-x86_64.AppImage` — 실행 권한을 주고 실행 (64비트, 설치 필요 없음)
+- **데비안 · 우분투**: `StockInfo-v<버전>-debian-amd64.deb` — 설치하면 프로그램 메뉴에 StockInfo가 생깁니다 (64비트, Debian 12 · Ubuntu 22.04 이상)
+  ```sh
+  sudo apt install ./StockInfo-v*-debian-amd64.deb
+  ```
+  - 필요한 라이브러리와 한글 글꼴은 apt가 함께 설치하고, Qt는 패키지에 들어 있습니다 (`/opt/stockinfo`).
+  - 터미널에서는 `stockinfo`로 실행하고, `sudo apt remove stockinfo`로 지웁니다. 새 버전은 같은 방법으로 덮어 설치합니다.
+- **그 밖의 Linux**: `StockInfo-v<버전>-linux-x86_64.AppImage` — 실행 권한을 주고 실행 (64비트, 설치 필요 없음)
   - Ubuntu 22.04 · Debian 12 · Fedora 36 이상처럼 glibc 2.35와 OpenSSL 3이 있는 배포판에서 실행됩니다.
   ```sh
   chmod +x StockInfo-v*-linux-x86_64.AppImage
@@ -197,7 +203,7 @@ OpenDART는 사람마다 무료 인증키가 있어야 쓸 수 있습니다. 인
 
 실행 파일과 같은 폴더의 `StockInfo.ini`에 저장됩니다.
 그 폴더에 쓸 수 없으면(예: Program Files, macOS 앱 번들) 사용자 설정 폴더에 저장됩니다.
-리눅스 AppImage는 항상 사용자 설정 폴더(`~/.config/StockInfo/StockInfo/StockInfo.ini`)에 저장됩니다.
+리눅스(AppImage · 데비안 패키지)는 항상 사용자 설정 폴더(`~/.config/StockInfo/StockInfo/StockInfo.ini`)에 저장됩니다.
 macOS는 `~/Library/Preferences/StockInfo/StockInfo/StockInfo.ini`에 저장됩니다.
 정확한 경로는 환경설정 창 아래쪽이나 [도움말 → 버전 정보]에서 볼 수 있습니다.
 
@@ -457,6 +463,18 @@ cmake --build build
 | 수동 실행 (Actions → **Linux 빌드** → Run workflow) | 릴리즈 태그(예: `v1.6.0`)를 적으면 그 릴리즈에 올림, 비우면 빌드 결과만 보관 |
 | 소스를 푸시할 때 | 빌드와 실행 확인만 (AppImage와 실행 화면은 실행 기록의 Artifacts에 30일 보관) |
 
+#### GitHub Actions로 데비안 패키지(.deb) 만들기
+
+`.github/workflows/debian.yml`이 우분투 22.04 컨테이너(지원 대상 중 라이브러리가 가장 오래된 배포판)에서 `packaging/debian/build_deb.sh`로 패키지를 만들고,
+데비안 12 · 13과 우분투 22.04 · 24.04 컨테이너에서 `packaging/debian/test_deb.sh`로 설치 → 실행 → 삭제를 점검합니다.
+점검을 모두 통과해야 릴리즈에 올라갑니다. 실행되는 때는 AppImage와 같습니다 (수동 실행은 Actions → **Debian 빌드** → Run workflow).
+
+직접 만들 때 (만든 배포판과 그보다 새로운 배포판에 설치됨):
+
+```sh
+packaging/debian/build_deb.sh ~/Qt/6.7.0/gcc_64 stockinfo.deb
+```
+
 ### macOS
 
 Xcode(또는 Command Line Tools)와 Qt 6.7.0 (`macos`)을 설치한 뒤 빌드합니다. Apple Silicon과 Intel 모두에서 실행되는 유니버설 앱을 만듭니다.
@@ -503,9 +521,9 @@ src/            PC 앱 + 공용 코드
                   PC:   MainWindow, IndexPanel, StockListWidget, StockDetailDialog, ChartWidget, SettingsDialog …
 mobile/         안드로이드 앱 (Qt Quick): AppController, QuoteListModel, ChartItem, qml/*.qml, android/(매니페스트·아이콘)
 resources/      아이콘, Windows 리소스(.rc) 템플릿, macOS Info.plist 템플릿
-packaging/      리눅스 프로그램 메뉴 항목(.desktop)
+packaging/      리눅스 프로그램 메뉴 항목(linux/), 데비안 패키지 스크립트(debian/)
 tools/          아이콘 생성(make_icon.py), 안드로이드 빌드 도구 설치(install_android_sdk.ps1)
-.github/        GitHub Actions: 리눅스 AppImage(workflows/linux.yml), macOS DMG(workflows/macos.yml) 빌드
+.github/        GitHub Actions: 리눅스 AppImage(workflows/linux.yml), 데비안 패키지(workflows/debian.yml), macOS DMG(workflows/macos.yml) 빌드
 docs/           README 스크린샷
 ```
 
@@ -517,6 +535,7 @@ docs/           README 스크린샷
 ### 1.8.0
 - **종목 상세에 재무 정보 추가**: 매출, 영업이익, 순이익(지배), 자산, 배당, 지배주주매출(추정), 지배주주매출/시총 (PC · 안드로이드)
   - 자산과 지배주주매출은 설정에 [DART 인증키](#dart-인증키)를 넣으면 표시
+- **데비안 패키지(.deb)**: Debian 12 · Ubuntu 22.04 이상에서 `apt`로 설치 (`.github/workflows/debian.yml`)
 
 ### 1.7.1
 - **통합 시세 기준에서 NXT 가격이 갱신되지 않던 문제 수정**
